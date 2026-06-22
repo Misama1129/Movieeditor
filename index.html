@@ -1,0 +1,1295 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>CLIPDIT — Video &amp; Audio Editor</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+:root{
+  --bg:#0e0e10;--bg2:#17171a;--bg3:#1f1f23;
+  --border:rgba(255,255,255,.1);--border2:rgba(255,255,255,.2);
+  --text:#f0f0f0;--text2:#9a9aaa;
+  --green:#1DB877;--green2:#0f6e46;
+  --red:#e24b4a;--amber:#e9a11a;--blue:#378add;--purple:#8b5cf6;
+  --r:8px;--rl:14px;
+}
+body{font-family:'SF Mono','Fira Code',monospace;background:var(--bg);color:var(--text);height:100dvh;display:flex;flex-direction:column;overflow:hidden;-webkit-tap-highlight-color:transparent;}
+button{font-family:inherit;cursor:pointer;}
+
+/* ── PREVIEW ── */
+#preview-area{background:#000;flex-shrink:0;display:flex;align-items:center;justify-content:center;position:relative;height:200px;}
+#preview-canvas{max-width:100%;max-height:100%;display:block;object-fit:contain;}
+#preview-empty{position:absolute;display:flex;flex-direction:column;align-items:center;gap:6px;opacity:.4;}
+#preview-empty i{font-size:28px;}
+#preview-empty p{font-size:11px;}
+
+/* ── TOPBAR ── */
+#topbar{display:flex;align-items:center;gap:4px;padding:6px 8px;background:var(--bg2);border-bottom:.5px solid var(--border);flex-shrink:0;overflow-x:auto;scrollbar-width:none;}
+#topbar::-webkit-scrollbar{display:none;}
+.logo{font-size:11px;font-weight:700;letter-spacing:.1em;color:var(--green);flex-shrink:0;margin-right:2px;}
+.tb-btn{width:32px;height:32px;border:.5px solid var(--border2);border-radius:var(--r);background:var(--bg3);color:var(--text);display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0;}
+.tb-btn:active{background:#2a2a30;}
+.tb-btn.primary{background:var(--green2);border-color:var(--green);color:#fff;}
+.tb-btn.primary:active{background:#0a5035;}
+.sep{width:.5px;height:18px;background:var(--border);flex-shrink:0;}
+#time-display{margin-left:auto;font-size:11px;color:var(--green);background:var(--bg3);padding:4px 8px;border-radius:var(--r);border:.5px solid var(--border);min-width:62px;text-align:center;flex-shrink:0;}
+
+/* ── EDITOR ── */
+#editor{display:flex;flex:1;overflow:hidden;position:relative;}
+#headers{width:86px;flex-shrink:0;background:var(--bg2);border-right:.5px solid var(--border);display:flex;flex-direction:column;overflow:hidden;}
+#headers-scroll{flex:1;overflow:hidden;display:flex;flex-direction:column;}
+.hdr-ruler-spacer{height:22px;flex-shrink:0;border-bottom:.5px solid var(--border);background:var(--bg2);}
+.hdr{height:68px;flex-shrink:0;padding:6px 8px;border-bottom:.5px solid var(--border);display:flex;flex-direction:column;justify-content:space-between;}
+.hdr-name{font-size:9px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text);letter-spacing:.04em;}
+.hdr-type{font-size:8px;color:var(--text2);margin-top:1px;}
+.hdr-controls{display:flex;gap:3px;align-items:center;}
+.hdr-vol{flex:1;height:3px;appearance:none;-webkit-appearance:none;background:var(--border2);border-radius:2px;outline:none;}
+.hdr-vol::-webkit-slider-thumb{appearance:none;width:10px;height:10px;border-radius:50%;background:var(--green);}
+.h-btn{width:20px;height:20px;border-radius:4px;border:.5px solid var(--border);background:var(--bg);font-size:8px;font-weight:700;display:flex;align-items:center;justify-content:center;color:var(--text2);flex-shrink:0;}
+.h-btn.muted{color:var(--red);border-color:var(--red);}
+.h-btn.soloed{color:var(--amber);border-color:var(--amber);}
+.h-btn.hidden-v{color:var(--purple);border-color:var(--purple);}
+
+/* ── TIMELINE ── */
+#timeline-col{flex:1;display:flex;flex-direction:column;overflow:hidden;}
+#ruler{height:22px;flex-shrink:0;border-bottom:.5px solid var(--border);background:var(--bg2);position:relative;overflow:hidden;}
+#ruler canvas{position:absolute;top:0;left:0;}
+#tracks-scroll{flex:1;overflow-x:scroll;overflow-y:hidden;scrollbar-width:thin;scrollbar-color:var(--border2) transparent;}
+#tracks-scroll::-webkit-scrollbar{height:4px;}
+#tracks-scroll::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px;}
+#inner{position:relative;min-height:100%;}
+.lane{height:68px;flex-shrink:0;border-bottom:.5px solid var(--border);position:relative;background:var(--bg);}
+.lane:nth-child(even){background:#0c0c0e;}
+.lane.video-lane{background:#0a0812;}
+.lane.image-lane{background:#08100d;}
+
+/* ── CLIPS ── */
+.clip{position:absolute;top:5px;height:58px;border-radius:6px;overflow:hidden;touch-action:none;border:1.5px solid transparent;will-change:left,width;}
+.clip.sel{border-color:rgba(255,255,255,.8)!important;}
+.clip-label{font-size:9px;font-weight:600;padding:2px 5px;color:rgba(255,255,255,.92);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.03em;position:relative;z-index:1;}
+/* audio clip waveform canvas */
+.clip canvas{position:absolute;bottom:0;left:0;right:0;height:40px;display:block;}
+/* video/image thumbnail inside clip */
+.clip-thumb{position:absolute;inset:0;object-fit:cover;opacity:.55;}
+.clip-icon{position:absolute;right:5px;bottom:4px;font-size:14px;opacity:.7;z-index:1;}
+.resize-handle{position:absolute;right:0;top:0;bottom:0;width:10px;background:rgba(255,255,255,.18);z-index:3;}
+
+/* ── PLAYHEAD ── */
+#playhead{position:absolute;top:0;width:1.5px;background:var(--red);pointer-events:none;z-index:20;}
+#playhead::after{content:'';position:absolute;top:0;left:-4px;width:10px;height:10px;background:var(--red);clip-path:polygon(50% 100%,0 0,100% 0);}
+
+/* ── HINT ── */
+#hint{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;pointer-events:none;}
+#hint i{font-size:24px;color:var(--text2);}
+#hint p{font-size:11px;color:var(--text2);text-align:center;line-height:1.9;}
+
+/* ── RANGE SEL ── */
+#range-sel{position:absolute;top:0;pointer-events:none;z-index:15;background:rgba(226,75,74,.18);border-left:1.5px solid var(--red);border-right:1.5px solid var(--red);display:none;}
+#range-sel.show{display:block;}
+
+/* ── BOTTOM BAR ── */
+#bottombar{display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--bg2);border-top:.5px solid var(--border);flex-shrink:0;}
+.bb-label{font-size:9px;color:var(--text2);letter-spacing:.05em;}
+#zoom-slider{flex:1;}
+.tool-seg{display:flex;border:.5px solid var(--border2);border-radius:var(--r);overflow:hidden;flex-shrink:0;}
+.tseg{padding:5px 9px;font-size:10px;font-weight:600;background:transparent;color:var(--text2);border:none;letter-spacing:.03em;}
+.tseg.on{background:var(--green2);color:#fff;}
+
+/* ── MODALS ── */
+.modal-bg{display:none;position:absolute;inset:0;background:rgba(0,0,0,.65);align-items:flex-end;justify-content:center;z-index:80;}
+.modal-bg.open{display:flex;}
+.modal-sheet{background:var(--bg2);border-radius:var(--rl) var(--rl) 0 0;border:.5px solid var(--border2);padding:20px 20px 32px;width:100%;max-width:420px;text-align:center;}
+.modal-sheet h2{font-size:14px;font-weight:600;margin-bottom:8px;}
+.modal-sheet p{font-size:11px;color:var(--text2);margin-bottom:16px;line-height:1.7;}
+.modal-sheet .icon{font-size:28px;color:var(--green);display:block;margin-bottom:10px;}
+.btn-green{display:inline-flex;align-items:center;gap:6px;padding:9px 18px;background:var(--green2);color:#fff;border:none;border-radius:var(--r);font-size:12px;font-weight:600;}
+.btn-ghost{display:inline-flex;align-items:center;gap:6px;padding:9px 18px;background:transparent;color:var(--text2);border:.5px solid var(--border2);border-radius:var(--r);font-size:12px;font-weight:600;margin-left:6px;}
+.btn-purple{display:inline-flex;align-items:center;gap:6px;padding:9px 18px;background:#3b1f6e;color:#c4a9ff;border:.5px solid var(--purple);border-radius:var(--r);font-size:12px;font-weight:600;margin-left:6px;}
+#file-input{display:none;}
+
+/* ── UPLOAD MODAL TABS ── */
+.upload-tabs{display:flex;gap:6px;margin-bottom:14px;justify-content:center;}
+.u-tab{padding:6px 14px;font-size:11px;font-weight:600;border:.5px solid var(--border2);border-radius:var(--r);background:transparent;color:var(--text2);}
+.u-tab.on{background:var(--green2);color:#fff;border-color:var(--green);}
+
+/* ── IMAGE DURATION MODAL ── */
+#img-dur-modal .modal-sheet{text-align:left;}
+#img-dur-modal h2{margin-bottom:12px;}
+.dur-row{display:flex;align-items:center;gap:10px;margin-bottom:14px;}
+.dur-row label{font-size:11px;color:var(--text2);width:80px;flex-shrink:0;}
+.dur-row input[type=number]{flex:1;background:var(--bg3);border:.5px solid var(--border2);border-radius:var(--r);color:var(--text);font-size:13px;padding:7px 10px;font-family:inherit;}
+.dur-row span{font-size:11px;color:var(--text2);}
+#img-preview-thumb{width:100%;max-height:120px;object-fit:contain;border-radius:var(--r);margin-bottom:14px;background:#000;display:none;}
+
+/* ── CLIP PROPS PANEL ── */
+#clip-props{position:absolute;bottom:50px;left:8px;right:8px;background:var(--bg2);border:.5px solid var(--border2);border-radius:var(--r);padding:10px 12px;z-index:60;display:none;}
+#clip-props.open{display:block;}
+#clip-props .cp-title{font-size:10px;font-weight:600;letter-spacing:.06em;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;}
+#clip-props .cp-title span{color:var(--text2);font-weight:400;font-size:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:160px;}
+#clip-props .cp-row{display:flex;align-items:center;gap:8px;margin-bottom:6px;}
+#clip-props .cp-label{font-size:10px;color:var(--text2);width:56px;flex-shrink:0;}
+#clip-props .cp-slider{flex:1;}
+#clip-props .cp-val{font-size:10px;color:var(--green);width:44px;text-align:right;flex-shrink:0;}
+#clip-props .cp-reset{font-size:9px;color:var(--text2);background:none;border:.5px solid var(--border);border-radius:4px;padding:2px 6px;cursor:pointer;}
+#clip-props .cp-reset:active{background:var(--bg3);}
+#cp-close{background:none;border:none;color:var(--text2);font-size:16px;cursor:pointer;line-height:1;}
+/* image-only rows hidden for audio */
+.img-only{display:none;}
+#clip-props.is-image .img-only{display:flex;}
+#clip-props.is-image .audio-only{display:none;}
+#clip-props.is-video .audio-only{display:none;}
+
+/* ── CTX MENU ── */
+#ctx-menu{display:none;position:absolute;background:var(--bg2);border:.5px solid var(--border2);border-radius:var(--r);padding:4px;z-index:90;min-width:155px;}
+.ci{display:flex;align-items:center;gap:8px;padding:8px 12px;font-size:12px;cursor:pointer;border-radius:5px;color:var(--text);}
+.ci:active{background:var(--bg3);}
+.ci.del{color:var(--red);}
+.ci i{font-size:15px;}
+
+/* ── HELP MODAL ── */
+#help-modal .modal-sheet{text-align:left;padding:20px 20px 32px;max-height:82dvh;overflow-y:auto;padding-bottom:env(safe-area-inset-bottom,28px);}
+#help-modal h2{margin-bottom:14px;font-size:14px;}
+.help-row{display:flex;align-items:flex-start;gap:10px;margin-bottom:12px;}
+.help-badge{flex-shrink:0;width:28px;height:28px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;letter-spacing:.02em;}
+.help-badge.M{background:#3a1010;color:var(--red);border:.5px solid var(--red);}
+.help-badge.S{background:#3a2a00;color:var(--amber);border:.5px solid var(--amber);}
+.help-badge.V{background:#1a0e2e;color:var(--purple);border:.5px solid var(--purple);}
+.help-badge.ic{background:var(--bg3);color:var(--text2);border:.5px solid var(--border2);font-size:14px;}
+.help-text{font-size:11px;line-height:1.7;color:var(--text2);}
+.help-text strong{color:var(--text);font-weight:600;}
+
+/* ── DL PROGRESS ── */
+#dl-progress{display:none;position:absolute;inset:0;background:rgba(0,0,0,.75);align-items:center;justify-content:center;z-index:100;flex-direction:column;gap:12px;}
+#dl-progress.open{display:flex;}
+#dl-progress p{font-size:12px;color:var(--text2);}
+.progress-bar{width:220px;height:4px;background:var(--border2);border-radius:2px;overflow:hidden;}
+.progress-fill{height:100%;background:var(--green);border-radius:2px;transition:width .1s;}
+
+/* ── TOAST ── */
+#toast{position:absolute;bottom:60px;left:50%;transform:translateX(-50%);background:var(--bg3);border:.5px solid var(--border2);color:var(--text);font-size:11px;padding:8px 16px;border-radius:20px;pointer-events:none;opacity:0;transition:opacity .25s;z-index:200;white-space:nowrap;}
+#toast.show{opacity:1;}
+
+/* sliders */
+input[type=range]{appearance:none;-webkit-appearance:none;background:transparent;cursor:pointer;}
+input[type=range]::-webkit-slider-runnable-track{height:3px;background:var(--border2);border-radius:2px;}
+input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--green);margin-top:-5.5px;}
+input[type=range]::-moz-range-track{height:3px;background:var(--border2);border-radius:2px;}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--green);border:none;}
+</style>
+</head>
+<body>
+
+<!-- PREVIEW -->
+<div id="preview-area">
+  <canvas id="preview-canvas" width="320" height="180"></canvas>
+  <div id="preview-empty"><i class="ti ti-video"></i><p>ここにプレビューが表示されます</p></div>
+</div>
+
+<!-- TOP BAR -->
+<div id="topbar">
+  <span class="logo">CLIPDIT</span>
+  <div class="sep"></div>
+  <button class="tb-btn primary" id="btn-play" title="再生/一時停止"><i class="ti ti-player-play"></i></button>
+  <button class="tb-btn" id="btn-stop" title="停止"><i class="ti ti-player-stop"></i></button>
+  <div class="sep"></div>
+  <button class="tb-btn" id="btn-add" title="メディアを追加"><i class="ti ti-upload"></i></button>
+  <button class="tb-btn" id="btn-add-track" title="トラック追加"><i class="ti ti-playlist-add"></i></button>
+  <button class="tb-btn" id="btn-save" title="プロジェクトを保存"><i class="ti ti-device-floppy"></i></button>
+  <button class="tb-btn" id="btn-load" title="プロジェクトを読み込む"><i class="ti ti-folder-open"></i></button>
+  <button class="tb-btn" id="btn-download" title="WAVダウンロード"><i class="ti ti-download"></i></button>
+  <button class="tb-btn" id="btn-help" title="使い方"><i class="ti ti-help"></i></button>
+  <span id="time-display">0:00.0</span>
+</div>
+
+<!-- EDITOR -->
+<div id="editor">
+  <div id="headers">
+    <div class="hdr-ruler-spacer"></div>
+    <div id="headers-scroll"></div>
+  </div>
+  <div id="timeline-col">
+    <div id="ruler"><canvas id="ruler-canvas"></canvas></div>
+    <div id="tracks-scroll">
+      <div id="inner">
+        <div id="playhead"></div>
+        <div id="range-sel"></div>
+        <div id="hint">
+          <i class="ti ti-upload"></i>
+          <p>↑ で音声・動画・画像を追加<br>? で使い方を確認</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- UPLOAD MODAL -->
+  <div class="modal-bg" id="upload-modal">
+    <div class="modal-sheet">
+      <i class="ti ti-cloud-upload icon"></i>
+      <h2>メディアを追加</h2>
+      <div class="upload-tabs">
+        <button class="u-tab on" id="tab-audio">🎵 音声</button>
+        <button class="u-tab" id="tab-video">🎬 動画</button>
+        <button class="u-tab" id="tab-image">🖼 画像</button>
+      </div>
+      <p id="upload-desc">MP3・WAV・OGG・M4A 対応</p>
+      <input type="file" id="file-input" accept="audio/*" multiple>
+      <button class="btn-green" id="pick-btn"><i class="ti ti-upload"></i> ファイルを選ぶ</button>
+      <button class="btn-ghost" id="cancel-upload">キャンセル</button>
+    </div>
+  </div>
+
+  <!-- IMAGE DURATION MODAL -->
+  <div class="modal-bg" id="img-dur-modal">
+    <div class="modal-sheet">
+      <h2>🖼 画像クリップの設定</h2>
+      <img id="img-preview-thumb" src="" alt="">
+      <div class="dur-row">
+        <label>表示時間</label>
+        <input type="number" id="img-dur-input" min="0.5" max="600" step="0.5" value="3">
+        <span>秒</span>
+      </div>
+      <button class="btn-green" id="img-dur-ok"><i class="ti ti-check"></i> 追加</button>
+      <button class="btn-ghost" id="img-dur-cancel">キャンセル</button>
+    </div>
+  </div>
+
+  <!-- HELP MODAL -->
+  <div class="modal-bg" id="help-modal">
+    <div class="modal-sheet">
+      <h2><i class="ti ti-help" style="font-size:14px;margin-right:6px;"></i>使い方</h2>
+      <div class="help-row"><div class="help-badge ic"><i class="ti ti-upload"></i></div><div class="help-text"><strong>メディアを追加</strong>：音声・動画・画像のタブを切り替えてファイルを読み込みます。複数ファイルを一度に選べます。</div></div>
+      <div class="help-row"><div class="help-badge ic">🖼</div><div class="help-text"><strong>画像の表示時間</strong>：画像を追加するとき、何秒間表示するか設定できます。後からクリップの右端をドラッグして変更することもできます。</div></div>
+      <div class="help-row"><div class="help-badge ic">🎬</div><div class="help-text"><strong>動画</strong>：動画クリップはプレビュー画面にサムネイルが表示されます。再生中は映像がプレビューに映ります。</div></div>
+      <div class="help-row"><div class="help-badge M">M</div><div class="help-text"><strong>ミュート</strong>：そのトラックの音を消します。赤くなったらミュート中。</div></div>
+      <div class="help-row"><div class="help-badge S">S</div><div class="help-text"><strong>ソロ</strong>：そのトラックだけを再生。複数ONで選んだトラックだけ鳴ります。</div></div>
+      <div class="help-row"><div class="help-badge V">V</div><div class="help-text"><strong>映像の非表示</strong>（動画・画像トラックのみ）：プレビューには映さず音声だけ再生します。</div></div>
+      <div class="help-row"><div class="help-badge ic" style="font-size:9px;font-weight:700;">選択</div><div class="help-text"><strong>選択モード</strong>：クリップをドラッグして移動。右端ドラッグでリサイズ。クリップを選ぶと下にパネルが出て音量・速さ・高さを変えられます。</div></div>
+      <div class="help-row"><div class="help-badge ic" style="font-size:9px;font-weight:700;">カット</div><div class="help-text"><strong>カットモード</strong>：クリップをタップした位置で2つに分割します。</div></div>
+      <div class="help-row"><div class="help-badge ic" style="font-size:8px;font-weight:700;color:var(--red);border-color:var(--red);">削除</div><div class="help-text"><strong>削除モード</strong>：クリップをタップで丸ごと削除。ドラッグで範囲削除（その部分をくり抜きます）。</div></div>
+      <div class="help-row"><div class="help-badge ic"><i class="ti ti-device-floppy"></i></div><div class="help-text"><strong>保存</strong>：ブラウザに一時保存します。同じブラウザ・端末で復元できます。</div></div>
+      <div class="help-row"><div class="help-badge ic"><i class="ti ti-download"></i></div><div class="help-text"><strong>ダウンロード</strong>：音声トラックをWAVでエクスポートします。</div></div>
+      <button class="btn-green" id="close-help" style="margin-top:8px;width:100%;justify-content:center;">閉じる</button>
+    </div>
+  </div>
+
+  <!-- CTX MENU -->
+  <div id="ctx-menu">
+    <div class="ci" id="ci-dup"><i class="ti ti-copy"></i> 複製</div>
+    <div class="ci" id="ci-split"><i class="ti ti-cut"></i> ここで分割</div>
+    <div class="ci" id="ci-move-up"><i class="ti ti-arrow-up"></i> 上のトラックへ</div>
+    <div class="ci" id="ci-move-dn"><i class="ti ti-arrow-down"></i> 下のトラックへ</div>
+    <div class="ci del" id="ci-del"><i class="ti ti-trash"></i> 削除</div>
+  </div>
+
+  <!-- DL PROGRESS -->
+  <div id="dl-progress">
+    <i class="ti ti-loader-2" style="font-size:28px;color:var(--green);"></i>
+    <p id="dl-msg">処理中...</p>
+    <div class="progress-bar"><div class="progress-fill" id="dl-fill" style="width:0%"></div></div>
+  </div>
+
+  <!-- CLIP PROPS PANEL -->
+  <div id="clip-props">
+    <div class="cp-title">クリップ設定 <span id="cp-name"></span><button id="cp-close"><i class="ti ti-x"></i></button></div>
+    <div class="cp-row audio-only">
+      <span class="cp-label">🔊 音量</span>
+      <input class="cp-slider" type="range" id="cp-gain" min="0" max="200" value="100" step="1">
+      <span class="cp-val" id="cp-gain-val">100%</span>
+      <button class="cp-reset" data-target="cp-gain" data-default="100">↺</button>
+    </div>
+    <div class="cp-row audio-only">
+      <span class="cp-label">⏩ 速さ</span>
+      <input class="cp-slider" type="range" id="cp-rate" min="25" max="300" value="100" step="1">
+      <span class="cp-val" id="cp-rate-val">1.00×</span>
+      <button class="cp-reset" data-target="cp-rate" data-default="100">↺</button>
+    </div>
+    <div class="cp-row audio-only">
+      <span class="cp-label">🎵 高さ</span>
+      <input class="cp-slider" type="range" id="cp-pitch" min="-1200" max="1200" value="0" step="10">
+      <span class="cp-val" id="cp-pitch-val">±0st</span>
+      <button class="cp-reset" data-target="cp-pitch" data-default="0">↺</button>
+    </div>
+    <div class="cp-row img-only">
+      <span class="cp-label">⏱ 表示時間</span>
+      <input class="cp-slider" type="range" id="cp-imgdur" min="0.5" max="60" value="3" step="0.5">
+      <span class="cp-val" id="cp-imgdur-val">3.0秒</span>
+      <button class="cp-reset" data-target="cp-imgdur" data-default="3">↺</button>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+</div>
+
+<!-- BOTTOM BAR -->
+<div id="bottombar">
+  <span class="bb-label">ZOOM</span>
+  <input type="range" id="zoom-slider" min="30" max="400" value="120" step="5">
+  <div class="tool-seg">
+    <button class="tseg on" id="ts-sel">選択</button>
+    <button class="tseg" id="ts-cut">カット</button>
+    <button class="tseg" id="ts-del">削除</button>
+  </div>
+</div>
+
+<script>
+// ━━━ STATE ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+let zoom=120, tracks=[], clips=[], selClip=null, ctxClip=null, ctxClickX=0, tool='sel';
+let playPos=0, isPlaying=false, playWall=0, playBase=0, playRaf=null, scheduledSrcs=[];
+let audCtx=null, colorIdx=0, dragInfo=null, rangeInfo=null;
+// pending image clip to add after duration dialog
+let pendingImages=[];
+
+// clip types: 'audio' | 'video' | 'image'
+const AUDIO_COLORS=['#0f6e46','#185fa5','#3c3489','#993556','#854f0b','#993c1d'];
+const VIDEO_COLORS=['#4a1d6e','#1d4a6e','#1d6e4a','#6e4a1d'];
+const IMAGE_COLORS=['#2d6e1d','#6e2d1d','#1d5a6e','#6e1d5a'];
+
+// ━━━ DOM ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const inner=document.getElementById('inner');
+const headersScroll=document.getElementById('headers-scroll');
+const tracksScroll=document.getElementById('tracks-scroll');
+const rulerCanvas=document.getElementById('ruler-canvas');
+const rCtx=rulerCanvas.getContext('2d');
+const ph=document.getElementById('playhead');
+const timeEl=document.getElementById('time-display');
+const ctxMenu=document.getElementById('ctx-menu');
+const hint=document.getElementById('hint');
+const rangeEl=document.getElementById('range-sel');
+const cpPanel=document.getElementById('clip-props');
+const previewCanvas=document.getElementById('preview-canvas');
+const pCtx=previewCanvas.getContext('2d');
+const previewEmpty=document.getElementById('preview-empty');
+
+// ━━━ AUDIO CTX ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function getACtx(){
+  if(!audCtx)audCtx=new(window.AudioContext||window.webkitAudioContext)();
+  if(audCtx.state==='suspended')audCtx.resume();
+  return audCtx;
+}
+
+// ━━━ HELPERS ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const s2px=s=>s*zoom;
+const px2s=p=>p/zoom;
+function fmt(s){s=Math.max(0,s);return`${Math.floor(s/60)}:${(s%60).toFixed(1).padStart(4,'0')}`;}
+function maxEnd(){return clips.length?Math.max(20,...clips.map(c=>c.start+c.dur)):20;}
+function tlLeft(){return tracksScroll.getBoundingClientRect().left;}
+function clientToTime(cx){return Math.max(0,px2s(cx-tlLeft()+tracksScroll.scrollLeft));}
+function newId(){return 'C'+Date.now()+Math.floor(Math.random()*99999);}
+
+// ━━━ RULER ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function drawRuler(){
+  const total=maxEnd()+5;
+  const W=Math.max(tracksScroll.clientWidth||300,s2px(total));
+  rulerCanvas.width=W;rulerCanvas.height=22;rulerCanvas.style.width=W+'px';
+  inner.style.width=W+'px';
+  rCtx.clearRect(0,0,W,22);
+  const step=zoom<50?10:zoom<100?5:zoom<200?2:1;
+  for(let i=0;i<=total;i+=step){
+    const x=s2px(i);
+    rCtx.fillStyle='#4a4a5a';rCtx.fillRect(x,16,1,6);
+    if(i%(step*4)===0){rCtx.fillStyle='#6a6a7a';rCtx.font='9px monospace';rCtx.fillText(fmt(i),x+2,13);}
+  }
+}
+
+// ━━━ TRACKS ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function addTrack(name,type='audio'){
+  const id='T'+Date.now();
+  tracks.push({id,name:name||`トラック ${tracks.length+1}`,type,muted:false,solo:false,gain:1,hidden:false});
+  rebuildHeaders();rebuildLanes();drawRuler();
+  return id;
+}
+
+function rebuildHeaders(){
+  headersScroll.innerHTML='';
+  tracks.forEach(t=>{
+    const typeLabel=t.type==='video'?'🎬 動画':t.type==='image'?'🖼 画像':'🎵 音声';
+    const isAV=(t.type==='video'||t.type==='image');
+    const d=document.createElement('div');
+    d.className='hdr';d.dataset.tid=t.id;
+    d.innerHTML=`<div class="hdr-name">${t.name}</div>
+      <div class="hdr-type">${typeLabel}</div>
+      <div class="hdr-controls" style="gap:3px;">
+        ${t.type==='audio'?`<input class="hdr-vol" type="range" min="0" max="100" value="${Math.round(t.gain*100)}" step="1" data-tid="${t.id}" title="音量">`:''}
+        <button class="h-btn ${t.muted?'muted':''}" data-act="mute" data-tid="${t.id}" title="ミュート">M</button>
+        <button class="h-btn ${t.solo?'soloed':''}" data-act="solo" data-tid="${t.id}" title="ソロ">S</button>
+        ${isAV?`<button class="h-btn ${t.hidden?'hidden-v':''}" data-act="hide" data-tid="${t.id}" title="映像を非表示">V</button>`:''}
+      </div>`;
+    headersScroll.appendChild(d);
+  });
+}
+
+function rebuildLanes(){
+  inner.querySelectorAll('.lane').forEach(el=>el.remove());
+  tracks.forEach(t=>{
+    const lane=document.createElement('div');
+    lane.className=`lane ${t.type==='video'?'video-lane':t.type==='image'?'image-lane':''}`;
+    lane.dataset.tid=t.id;
+    inner.appendChild(lane);
+    clips.filter(c=>c.tid===t.id).forEach(c=>renderClip(c));
+  });
+  ph.style.height=(tracks.length*68)+'px';
+  rangeEl.style.height=(tracks.length*68)+'px';
+}
+
+headersScroll.addEventListener('click',e=>{
+  const btn=e.target.closest('[data-act]');if(!btn)return;
+  const t=tracks.find(tr=>tr.id===btn.dataset.tid);if(!t)return;
+  if(btn.dataset.act==='mute'){t.muted=!t.muted;btn.classList.toggle('muted',t.muted);updateLiveGains();}
+  if(btn.dataset.act==='solo'){t.solo=!t.solo;btn.classList.toggle('soloed',t.solo);updateLiveGains();}
+  if(btn.dataset.act==='hide'){t.hidden=!t.hidden;btn.classList.toggle('hidden-v',t.hidden);}
+});
+headersScroll.addEventListener('input',e=>{
+  if(!e.target.classList.contains('hdr-vol'))return;
+  const t=tracks.find(tr=>tr.id===e.target.dataset.tid);if(!t)return;
+  t.gain=e.target.value/100;updateLiveGains();
+});
+
+function updateLiveGains(){
+  const anySolo=tracks.some(t=>t.solo);
+  clips.forEach(c=>{
+    if(!c.gainNode)return;
+    const t=tracks.find(tr=>tr.id===c.tid);if(!t)return;
+    c.gainNode.gain.value=(!t.muted&&(!anySolo||t.solo))?(t.gain*(c.clipGain||1)):0;
+  });
+}
+
+// ━━━ CLIP RENDER ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function renderClip(c){
+  let el=document.getElementById(c.id);
+  if(!el){
+    el=document.createElement('div');el.id=c.id;el.className='clip';
+    const lane=inner.querySelector(`.lane[data-tid="${c.tid}"]`);
+    if(lane)lane.appendChild(el);
+  }
+  el.style.left=s2px(c.start)+'px';
+  el.style.width=Math.max(6,s2px(c.dur))+'px';
+  el.style.background=c.col;
+  el.classList.toggle('sel',c===selClip);
+
+  if(c.type==='audio'){
+    el.innerHTML=`<div class="clip-label">${c.name}</div><canvas></canvas><div class="resize-handle"></div>`;
+    drawWave(c,el.querySelector('canvas'));
+  } else if(c.type==='image'){
+    el.innerHTML=`<div class="clip-label">${c.name}</div>${c.imgSrc?`<img class="clip-thumb" src="${c.imgSrc}" alt="">`:''}<i class="ti ti-photo clip-icon"></i><div class="resize-handle"></div>`;
+  } else if(c.type==='video'){
+    el.innerHTML=`<div class="clip-label">${c.name}</div>${c.thumbSrc?`<img class="clip-thumb" src="${c.thumbSrc}" alt="">`:''}<i class="ti ti-video clip-icon"></i><div class="resize-handle"></div>`;
+  }
+  bindClipEvents(c,el);
+}
+
+function drawWave(c,cv){
+  if(!cv||!c.buf)return;
+  const W=Math.min(Math.max(1,s2px(c.dur)),2048);
+  cv.width=W;cv.height=40;cv.style.width='100%';cv.style.height='40px';
+  const ctx=cv.getContext('2d');
+  const data=c.buf.getChannelData(0);
+  const sr=c.buf.sampleRate;
+  const trimS=Math.floor(c.trim*sr),durS=Math.floor(c.dur*sr);
+  ctx.fillStyle='rgba(255,255,255,.45)';
+  const step=Math.max(1,Math.floor(durS/W));
+  for(let x=0;x<W;x++){
+    let mx=0;const s0=trimS+Math.floor(x/W*durS);
+    for(let j=0;j<step;j++)mx=Math.max(mx,Math.abs(data[s0+j]||0));
+    const h=Math.max(1,mx*36);ctx.fillRect(x,(40-h)/2,1,h);
+  }
+}
+
+// ━━━ PREVIEW ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+let activeVideoEl=null; // currently playing <video>
+
+function renderPreviewAt(t){
+  // Find the topmost visible video/image clip at time t
+  let found=false;
+  // iterate tracks in order (first = topmost)
+  for(const track of tracks){
+    if(track.hidden)continue;
+    if(track.type!=='video'&&track.type!=='image')continue;
+    const c=clips.find(cl=>cl.tid===track.id&&cl.start<=t&&cl.start+cl.dur>t);
+    if(c){
+      drawClipFrame(c,t);
+      found=true;
+      break;
+    }
+  }
+  if(!found){
+    pCtx.clearRect(0,0,previewCanvas.width,previewCanvas.height);
+    previewEmpty.style.display='flex';
+  } else {
+    previewEmpty.style.display='none';
+  }
+}
+
+function drawClipFrame(c,t){
+  previewEmpty.style.display='none';
+  if(c.type==='image'&&c.imgEl){
+    pCtx.clearRect(0,0,previewCanvas.width,previewCanvas.height);
+    // letterbox
+    const iw=c.imgEl.naturalWidth||c.imgEl.width||320;
+    const ih=c.imgEl.naturalHeight||c.imgEl.height||180;
+    const cw=previewCanvas.width,ch=previewCanvas.height;
+    const scale=Math.min(cw/iw,ch/ih);
+    const dw=iw*scale,dh=ih*scale;
+    pCtx.fillStyle='#000';pCtx.fillRect(0,0,cw,ch);
+    pCtx.drawImage(c.imgEl,(cw-dw)/2,(ch-dh)/2,dw,dh);
+  } else if(c.type==='video'&&c.videoEl){
+    // seek video to correct time
+    const offset=(t-c.start)+c.trim;
+    if(Math.abs(c.videoEl.currentTime-offset)>0.2) c.videoEl.currentTime=offset;
+    pCtx.clearRect(0,0,previewCanvas.width,previewCanvas.height);
+    const vw=c.videoEl.videoWidth||320,vh=c.videoEl.videoHeight||180;
+    const cw=previewCanvas.width,ch=previewCanvas.height;
+    const scale=Math.min(cw/vw,ch/vh);
+    pCtx.fillStyle='#000';pCtx.fillRect(0,0,cw,ch);
+    pCtx.drawImage(c.videoEl,(cw-vw*scale)/2,(ch-vh*scale)/2,vw*scale,vh*scale);
+  }
+}
+
+// ━━━ CLIP EVENTS ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function bindClipEvents(c,el){
+  const onDown=e=>{
+    const isTouch=e.type==='touchstart';
+    const cx=isTouch?e.touches[0].clientX:e.clientX;
+    const isRH=e.target.classList.contains('resize-handle');
+    setSel(c);
+    if(tool==='cut'&&!isRH){doCut(c,cx);return;}
+    if(tool==='del'){
+      rangeInfo={startX:clientToTime(cx)*zoom,endX:clientToTime(cx)*zoom,clipToDelete:c};
+      if(isTouch)e.preventDefault();return;
+    }
+    dragInfo={c,startX:cx,origStart:c.start,origDur:c.dur,isRH};
+    if(isTouch)e.preventDefault();
+  };
+  el.addEventListener('mousedown',onDown);
+  el.addEventListener('touchstart',onDown,{passive:false});
+  el.addEventListener('contextmenu',e=>{
+    e.preventDefault();ctxClip=c;
+    ctxClickX=clientToTime(e.clientX)*zoom;
+    showCtxMenu(e.clientX,e.clientY);
+  });
+  let lt=null;
+  el.addEventListener('touchstart',()=>{lt=setTimeout(()=>{
+    ctxClip=c;const r=el.getBoundingClientRect();
+    ctxClickX=s2px(c.start)+s2px(c.dur/2);
+    showCtxMenu(r.left+r.width/2,r.top+8);
+  },550);},{passive:true});
+  el.addEventListener('touchend',()=>clearTimeout(lt),{passive:true});
+  el.addEventListener('touchmove',()=>clearTimeout(lt),{passive:true});
+}
+
+function showCtxMenu(x,y){
+  ctxMenu.style.display='block';
+  const er=document.getElementById('editor').getBoundingClientRect();
+  ctxMenu.style.left=Math.min(x-er.left,er.width-160)+'px';
+  ctxMenu.style.top=Math.min(y-er.top,er.height-180)+'px';
+}
+
+function doCut(c,clientX){
+  const el=document.getElementById(c.id);if(!el)return;
+  const px=clientX-el.getBoundingClientRect().left;
+  const cut=px2s(px);
+  if(cut<0.05||cut>c.dur-0.05)return;
+  const origDur=c.dur,origTrim=c.trim;
+  c.dur=cut;renderClip(c);
+  const nc=makeClip(c.type,c.tid,c.start+cut,origDur-cut,c);
+  nc.trim=origTrim+cut;
+  clips.push(nc);renderClip(nc);drawRuler();
+}
+
+function makeClip(type,tid,start,dur,inherit){
+  const c={id:newId(),type,tid,start,dur,fullDur:inherit?inherit.fullDur:dur,
+    trim:inherit?inherit.trim:0,gainNode:null,
+    clipGain:inherit?inherit.clipGain||1:1,
+    rate:inherit?inherit.rate||1:1,
+    detune:inherit?inherit.detune||0:0,
+    name:inherit?inherit.name:'',col:inherit?inherit.col:'#555'};
+  if(type==='audio'){c.buf=inherit?inherit.buf:null;}
+  if(type==='image'){c.imgSrc=inherit?inherit.imgSrc:'';c.imgEl=inherit?inherit.imgEl:null;}
+  if(type==='video'){c.videoEl=inherit?inherit.videoEl:null;c.thumbSrc=inherit?inherit.thumbSrc:'';}
+  return c;
+}
+
+// ━━━ DRAG / POINTER ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function onMove(e){
+  const isT=e.type==='touchmove';
+  const cx=isT?(e.touches[0]?e.touches[0].clientX:0):e.clientX;
+  if(dragInfo){
+    if(isT)e.preventDefault();
+    const ds=px2s(cx-dragInfo.startX);
+    if(dragInfo.isRH){
+      const maxDur=dragInfo.c.type==='image'?600:(dragInfo.c.fullDur-dragInfo.c.trim);
+      dragInfo.c.dur=Math.max(0.05,Math.min(dragInfo.origDur+ds,maxDur));
+      // update image clip panel if open
+      if(dragInfo.c===selClip&&dragInfo.c.type==='image') updateCpImgDur(dragInfo.c);
+    } else {
+      dragInfo.c.start=Math.max(0,dragInfo.origStart+ds);
+    }
+    renderClip(dragInfo.c);
+  }
+  if(rangeInfo){
+    if(isT)e.preventDefault();
+    rangeInfo.endX=clientToTime(cx)*zoom;
+    const lo=Math.min(rangeInfo.startX,rangeInfo.endX);
+    const hi=Math.max(rangeInfo.startX,rangeInfo.endX);
+    rangeEl.style.left=lo+'px';rangeEl.style.width=(hi-lo)+'px';
+    rangeEl.classList.toggle('show',hi-lo>4);
+  }
+}
+function onUp(){
+  if(dragInfo){drawRuler();dragInfo=null;}
+  if(rangeInfo){
+    const lo=Math.min(rangeInfo.startX,rangeInfo.endX);
+    const hi=Math.max(rangeInfo.startX,rangeInfo.endX);
+    rangeEl.classList.remove('show');
+    if(hi-lo<8){
+      if(rangeInfo.clipToDelete) deleteClip(rangeInfo.clipToDelete);
+    } else {
+      deleteRange(px2s(lo),px2s(hi));
+    }
+    rangeInfo=null;
+  }
+}
+document.addEventListener('mousemove',onMove);
+document.addEventListener('mouseup',onUp);
+document.addEventListener('touchmove',onMove,{passive:false});
+document.addEventListener('touchend',onUp,{passive:true});
+
+inner.addEventListener('mousedown',e=>{
+  if(tool!=='del'||e.target.closest('.clip'))return;
+  const x=clientToTime(e.clientX)*zoom;
+  rangeInfo={startX:x,endX:x,clipToDelete:null};e.preventDefault();
+});
+inner.addEventListener('touchstart',e=>{
+  if(tool!=='del'||e.target.closest('.clip'))return;
+  const x=clientToTime(e.touches[0].clientX)*zoom;
+  rangeInfo={startX:x,endX:x,clipToDelete:null};
+},{passive:true});
+
+inner.addEventListener('click',e=>{
+  if(!e.target.closest('.clip'))setSel(null);
+  if(tool==='sel'&&!e.target.closest('.clip')){
+    playPos=clientToTime(e.clientX);
+    updatePH();timeEl.textContent=fmt(playPos);
+    renderPreviewAt(playPos);
+  }
+});
+document.addEventListener('click',e=>{
+  if(!e.target.closest('#ctx-menu')&&!e.target.closest('.clip'))ctxMenu.style.display='none';
+});
+
+// ━━━ DELETE ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function deleteClip(c){
+  const el=document.getElementById(c.id);if(el)el.remove();
+  clips=clips.filter(x=>x.id!==c.id);
+  if(selClip===c){selClip=null;cpPanel.classList.remove('open');}
+  drawRuler();
+}
+function deleteRange(s0,s1){
+  const add=[],rem=[];
+  for(const c of clips){
+    const ce=c.start+c.dur;
+    if(ce<=s0||c.start>=s1)continue;
+    if(c.start>=s0&&ce<=s1){rem.push(c);}
+    else if(c.start<s0&&ce>s1){
+      const rt=c.trim+(s1-c.start);
+      const nc=makeClip(c.type,c.tid,s1,ce-s1,c);nc.trim=rt;add.push(nc);
+      c.dur=s0-c.start;
+    } else if(c.start<s0){c.dur=s0-c.start;}
+    else {const e=s1-c.start;c.trim+=e;c.dur-=e;c.start=s1;}
+  }
+  rem.forEach(c=>{const el=document.getElementById(c.id);if(el)el.remove();clips=clips.filter(x=>x.id!==c.id);});
+  add.forEach(c=>{clips.push(c);renderClip(c);});
+  clips.forEach(c=>renderClip(c));drawRuler();
+}
+
+// ━━━ SELECTION / PROPS ━━━━━━━━━━━━━━━━━━━━━━━━━━
+function setSel(c){
+  if(selClip){const o=document.getElementById(selClip.id);if(o)o.classList.remove('sel');}
+  selClip=c;
+  if(c){const el=document.getElementById(c.id);if(el)el.classList.add('sel');openCP(c);}
+  else cpPanel.classList.remove('open');
+}
+
+function openCP(c){
+  document.getElementById('cp-name').textContent=c.name;
+  cpPanel.className='open'+(c.type==='image'?' is-image':c.type==='video'?' is-video':'');
+  if(c.type==='audio'||c.type==='video'){
+    document.getElementById('cp-gain').value=Math.round((c.clipGain||1)*100);
+    document.getElementById('cp-rate').value=Math.round((c.rate||1)*100);
+    document.getElementById('cp-pitch').value=c.detune||0;
+    updCPAudio(c);
+  }
+  if(c.type==='image'){
+    document.getElementById('cp-imgdur').value=c.dur;
+    updateCpImgDur(c);
+  }
+}
+function updCPAudio(c){
+  document.getElementById('cp-gain-val').textContent=Math.round((c.clipGain||1)*100)+'%';
+  document.getElementById('cp-rate-val').textContent=((c.rate||1).toFixed(2))+'×';
+  const st=Math.round((c.detune||0)/100);
+  document.getElementById('cp-pitch-val').textContent=(st>=0?'+':'')+st+'st';
+}
+function updateCpImgDur(c){
+  document.getElementById('cp-imgdur-val').textContent=c.dur.toFixed(1)+'秒';
+  document.getElementById('cp-imgdur').value=c.dur;
+}
+
+document.getElementById('cp-gain').oninput=function(){
+  if(!selClip)return;selClip.clipGain=this.value/100;updCPAudio(selClip);updateLiveGains();
+};
+document.getElementById('cp-rate').oninput=function(){
+  if(!selClip)return;selClip.rate=this.value/100;updCPAudio(selClip);
+  if(isPlaying){const p=playPos;pausePlay();playPos=p;startPlay();}
+};
+document.getElementById('cp-pitch').oninput=function(){
+  if(!selClip)return;selClip.detune=parseInt(this.value);updCPAudio(selClip);
+  scheduledSrcs.forEach(src=>{try{if(src.buffer===selClip.buf)src.detune.value=selClip.detune;}catch(e){}});
+};
+document.getElementById('cp-imgdur').oninput=function(){
+  if(!selClip||selClip.type!=='image')return;
+  selClip.dur=parseFloat(this.value);
+  updateCpImgDur(selClip);renderClip(selClip);drawRuler();
+};
+cpPanel.addEventListener('click',e=>{
+  const b=e.target.closest('.cp-reset');if(!b||!selClip)return;
+  const sl=document.getElementById(b.dataset.target);
+  sl.value=b.dataset.default;sl.dispatchEvent(new Event('input'));
+});
+document.getElementById('cp-close').onclick=()=>{cpPanel.classList.remove('open');setSel(null);};
+
+// ━━━ CTX MENU ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+document.getElementById('ci-dup').onclick=()=>{
+  if(!ctxClip)return;
+  const nc={...ctxClip,id:newId(),start:ctxClip.start+ctxClip.dur+0.05,gainNode:null};
+  clips.push(nc);renderClip(nc);drawRuler();ctxMenu.style.display='none';
+};
+document.getElementById('ci-split').onclick=()=>{
+  if(!ctxClip)return;
+  const cut=px2s(ctxClickX-s2px(ctxClip.start));
+  if(cut>0.05&&cut<ctxClip.dur-0.05){
+    const od=ctxClip.dur,ot=ctxClip.trim;ctxClip.dur=cut;renderClip(ctxClip);
+    const nc=makeClip(ctxClip.type,ctxClip.tid,ctxClip.start+cut,od-cut,ctxClip);nc.trim=ot+cut;
+    clips.push(nc);renderClip(nc);drawRuler();
+  }
+  ctxMenu.style.display='none';
+};
+document.getElementById('ci-move-up').onclick=()=>{
+  if(!ctxClip)return;
+  const i=tracks.findIndex(t=>t.id===ctxClip.tid);
+  if(i>0){ctxClip.tid=tracks[i-1].id;rebuildLanes();}
+  ctxMenu.style.display='none';
+};
+document.getElementById('ci-move-dn').onclick=()=>{
+  if(!ctxClip)return;
+  const i=tracks.findIndex(t=>t.id===ctxClip.tid);
+  if(i<tracks.length-1){ctxClip.tid=tracks[i+1].id;rebuildLanes();}
+  ctxMenu.style.display='none';
+};
+document.getElementById('ci-del').onclick=()=>{
+  if(ctxClip){deleteClip(ctxClip);ctxClip=null;}
+  ctxMenu.style.display='none';
+};
+
+// ━━━ PLAYHEAD ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function updatePH(){
+  ph.style.left=s2px(playPos)+'px';
+  const px=s2px(playPos),sw=tracksScroll.clientWidth;
+  if(px>tracksScroll.scrollLeft+sw-50)tracksScroll.scrollLeft=px-sw/2;
+}
+
+// ━━━ PLAYBACK ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function schedAudio(){
+  scheduledSrcs.forEach(s=>{try{s.stop();}catch(e){}});scheduledSrcs=[];
+  const ac=getACtx();const now=ac.currentTime;
+  const anySolo=tracks.some(t=>t.solo);
+  clips.forEach(c=>{
+    if(c.type!=='audio'||!c.buf||c.start+c.dur<playPos)return;
+    const t=tracks.find(tr=>tr.id===c.tid);
+    const active=t&&!t.muted&&(!anySolo||t.solo);
+    const src=ac.createBufferSource();src.buffer=c.buf;
+    const rate=Math.max(0.05,Math.min(c.rate||1,4));
+    src.playbackRate.value=rate;src.detune.value=c.detune||0;
+    const gn=ac.createGain();gn.gain.value=active?(t.gain*(c.clipGain||1)):0;
+    c.gainNode=gn;
+    if(c.buf.numberOfChannels===1){
+      const mg=ac.createChannelMerger(2);src.connect(mg,0,0);src.connect(mg,0,1);mg.connect(gn);
+    }else src.connect(gn);
+    gn.connect(ac.destination);
+    const we=Math.max(0,playPos-c.start);
+    const bo=c.trim+we*rate,wd=Math.max(0,c.start-playPos),wr=c.dur-we;
+    if(wr<=0)return;
+    src.start(now+wd,bo,wr*rate);scheduledSrcs.push(src);
+  });
+}
+
+// manage <video> elements for playback
+function startVideos(){
+  clips.forEach(c=>{
+    if(c.type!=='video'||!c.videoEl)return;
+    const t=tracks.find(tr=>tr.id===c.tid);if(t&&t.hidden)return;
+    if(c.start<=playPos&&c.start+c.dur>playPos){
+      c.videoEl.currentTime=(playPos-c.start)+c.trim;
+      c.videoEl.play().catch(()=>{});
+    }
+  });
+}
+function stopVideos(){
+  clips.forEach(c=>{if(c.type==='video'&&c.videoEl){c.videoEl.pause();}});
+}
+
+function startPlay(){
+  if(isPlaying)return;
+  isPlaying=true;playWall=performance.now();playBase=playPos;
+  document.getElementById('btn-play').innerHTML='<i class="ti ti-player-pause"></i>';
+  getACtx();schedAudio();startVideos();
+  const tick=()=>{
+    playPos=playBase+(performance.now()-playWall)/1000;
+    updatePH();timeEl.textContent=fmt(playPos);
+    renderPreviewAt(playPos);
+    if(playPos>maxEnd()+0.5){stopPlay();return;}
+    playRaf=requestAnimationFrame(tick);
+  };
+  playRaf=requestAnimationFrame(tick);
+}
+function pausePlay(){
+  if(!isPlaying)return;isPlaying=false;cancelAnimationFrame(playRaf);
+  scheduledSrcs.forEach(s=>{try{s.stop();}catch(e){}});scheduledSrcs=[];
+  stopVideos();
+  document.getElementById('btn-play').innerHTML='<i class="ti ti-player-play"></i>';
+}
+function stopPlay(){
+  pausePlay();playPos=0;updatePH();timeEl.textContent=fmt(0);renderPreviewAt(0);
+}
+document.getElementById('btn-play').onclick=()=>isPlaying?pausePlay():startPlay();
+document.getElementById('btn-stop').onclick=stopPlay;
+
+// ━━━ UPLOAD MODAL (TABS) ━━━━━━━━━━━━━━━━━━━━━━━━
+let uploadType='audio';
+const acceptMap={audio:'audio/*',video:'video/*',image:'image/*'};
+const descMap={
+  audio:'MP3・WAV・OGG・M4A 対応',
+  video:'MP4・MOV・WebM 対応',
+  image:'JPG・PNG・GIF・WebP 対応 ／ 複数選択できます'
+};
+['audio','video','image'].forEach(type=>{
+  document.getElementById('tab-'+type).onclick=()=>{
+    uploadType=type;
+    document.querySelectorAll('.u-tab').forEach(b=>b.classList.remove('on'));
+    document.getElementById('tab-'+type).classList.add('on');
+    document.getElementById('upload-desc').textContent=descMap[type];
+    document.getElementById('file-input').accept=acceptMap[type];
+  };
+});
+document.getElementById('btn-add').onclick=()=>{
+  document.getElementById('file-input').accept=acceptMap[uploadType];
+  document.getElementById('upload-modal').classList.add('open');
+};
+document.getElementById('cancel-upload').onclick=()=>document.getElementById('upload-modal').classList.remove('open');
+document.getElementById('pick-btn').onclick=()=>document.getElementById('file-input').click();
+
+document.getElementById('file-input').onchange=async e=>{
+  document.getElementById('upload-modal').classList.remove('open');
+  hint.style.display='none';
+  if(uploadType==='audio') await loadAudioFiles(e.target.files);
+  else if(uploadType==='video') await loadVideoFiles(e.target.files);
+  else if(uploadType==='image') await loadImageFiles(e.target.files);
+  e.target.value='';
+};
+
+// ── AUDIO ──
+async function loadAudioFiles(files){
+  const ac=getACtx();
+  for(const file of files){
+    const ab=await file.arrayBuffer();
+    let buf;try{buf=await ac.decodeAudioData(ab);}catch{showToast('デコード失敗: '+file.name,'var(--red)');continue;}
+    const name=file.name.replace(/\.[^.]+$/,'');
+    let tid;
+    const empty=tracks.find(t=>t.type==='audio'&&!clips.some(c=>c.tid===t.id));
+    if(empty){tid=empty.id;empty.name=name;rebuildHeaders();}
+    else tid=addTrack(name,'audio');
+    const lastEnd=Math.max(0,...clips.filter(c=>c.tid===tid).map(c=>c.start+c.dur),0);
+    const col=AUDIO_COLORS[colorIdx%AUDIO_COLORS.length];colorIdx++;
+    const clip={id:newId(),type:'audio',tid,start:lastEnd,dur:buf.duration,fullDur:buf.duration,
+      buf,name,col,trim:0,gainNode:null,clipGain:1,rate:1,detune:0};
+    clips.push(clip);renderClip(clip);
+  }
+  drawRuler();
+}
+
+// ── VIDEO ──
+async function loadVideoFiles(files){
+  for(const file of files){
+    const name=file.name.replace(/\.[^.]+$/,'');
+    const url=URL.createObjectURL(file);
+    const vid=document.createElement('video');
+    vid.src=url;vid.muted=false;vid.preload='metadata';
+    await new Promise(res=>{vid.onloadedmetadata=res;vid.onerror=res;});
+    const dur=vid.duration||5;
+    // grab thumbnail from first frame
+    let thumbSrc='';
+    try{
+      const tc=document.createElement('canvas');tc.width=160;tc.height=90;
+      const tx=tc.getContext('2d');
+      vid.currentTime=0.1;
+      await new Promise(res=>{vid.onseeked=res;});
+      tx.drawImage(vid,0,0,160,90);
+      thumbSrc=tc.toDataURL('image/jpeg',0.6);
+    }catch(e){}
+    vid.currentTime=0;
+
+    let tid;
+    const empty=tracks.find(t=>t.type==='video'&&!clips.some(c=>c.tid===t.id));
+    if(empty){tid=empty.id;empty.name=name;rebuildHeaders();}
+    else tid=addTrack(name,'video');
+    const lastEnd=Math.max(0,...clips.filter(c=>c.tid===tid).map(c=>c.start+c.dur),0);
+    const col=VIDEO_COLORS[colorIdx%VIDEO_COLORS.length];colorIdx++;
+    const clip={id:newId(),type:'video',tid,start:lastEnd,dur,fullDur:dur,
+      videoEl:vid,thumbSrc,name,col,trim:0,gainNode:null,clipGain:1,rate:1,detune:0};
+    clips.push(clip);renderClip(clip);
+    drawRuler();
+  }
+}
+
+// ── IMAGE (with duration dialog) ──
+async function loadImageFiles(files){
+  pendingImages=[];
+  for(const file of files){
+    const url=URL.createObjectURL(file);
+    const img=new Image();img.src=url;
+    await new Promise(res=>{img.onload=res;img.onerror=res;});
+    pendingImages.push({file,url,img,name:file.name.replace(/\.[^.]+$/,'')});
+  }
+  if(!pendingImages.length)return;
+  // show duration dialog for first image (batch-applies same duration)
+  showImgDurDialog(pendingImages[0]);
+}
+
+function showImgDurDialog(pi){
+  const thumb=document.getElementById('img-preview-thumb');
+  thumb.src=pi.url;thumb.style.display='block';
+  document.getElementById('img-dur-input').value=3;
+  document.getElementById('img-dur-modal').classList.add('open');
+}
+
+document.getElementById('img-dur-ok').onclick=()=>{
+  const dur=Math.max(0.5,parseFloat(document.getElementById('img-dur-input').value)||3);
+  document.getElementById('img-dur-modal').classList.remove('open');
+  commitImages(dur);
+};
+document.getElementById('img-dur-cancel').onclick=()=>{
+  document.getElementById('img-dur-modal').classList.remove('open');
+  pendingImages=[];
+};
+
+function commitImages(dur){
+  pendingImages.forEach(pi=>{
+    let tid;
+    const empty=tracks.find(t=>t.type==='image'&&!clips.some(c=>c.tid===t.id));
+    if(empty){tid=empty.id;empty.name=pi.name;rebuildHeaders();}
+    else tid=addTrack(pi.name,'image');
+    const lastEnd=Math.max(0,...clips.filter(c=>c.tid===tid).map(c=>c.start+c.dur),0);
+    const col=IMAGE_COLORS[colorIdx%IMAGE_COLORS.length];colorIdx++;
+    const clip={id:newId(),type:'image',tid,start:lastEnd,dur,fullDur:dur,
+      imgEl:pi.img,imgSrc:pi.url,name:pi.name,col,trim:0,gainNode:null,clipGain:1,rate:1,detune:0};
+    clips.push(clip);renderClip(clip);
+  });
+  pendingImages=[];drawRuler();hint.style.display='none';
+}
+
+// ━━━ TOOLS ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function setTool(t){
+  tool=t;
+  ['sel','cut','del'].forEach(k=>document.getElementById('ts-'+k).classList.toggle('on',k===t));
+  if(t!=='sel')setSel(null);
+}
+document.getElementById('ts-sel').onclick=()=>setTool('sel');
+document.getElementById('ts-cut').onclick=()=>setTool('cut');
+document.getElementById('ts-del').onclick=()=>setTool('del');
+
+// ━━━ ZOOM ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+document.getElementById('zoom-slider').oninput=function(){
+  zoom=parseInt(this.value);clips.forEach(c=>renderClip(c));updatePH();drawRuler();
+};
+
+// ━━━ SCROLL SYNC ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+tracksScroll.addEventListener('scroll',()=>{document.getElementById('ruler').scrollLeft=tracksScroll.scrollLeft;});
+
+// ━━━ TRACK ADD ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+document.getElementById('btn-add-track').onclick=()=>addTrack();
+
+// ━━━ HELP ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+document.getElementById('btn-help').onclick=()=>document.getElementById('help-modal').classList.add('open');
+document.getElementById('close-help').onclick=()=>document.getElementById('help-modal').classList.remove('open');
+
+// ━━━ TOAST ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const toastEl=document.getElementById('toast');
+let toastTmr=null;
+function showToast(msg,col){
+  toastEl.textContent=msg;toastEl.style.borderColor=col||'var(--border2)';
+  toastEl.classList.add('show');clearTimeout(toastTmr);
+  toastTmr=setTimeout(()=>toastEl.classList.remove('show'),2400);
+}
+
+// ━━━ VIDEO EXPORT (MediaRecorder + OfflineAudioContext) ━━━━━━━━━━━━━━
+// Strategy:
+//  1. Render audio mix with OfflineAudioContext → AudioBuffer
+//  2. Create an offscreen canvas and tick through every frame (30fps)
+//     drawing video/image clips at the correct time
+//  3. Capture the canvas + AudioBufferSourceNode via MediaRecorder
+//  4. Download the resulting WebM blob
+
+document.getElementById('btn-download').onclick=async()=>{
+  if(!clips.length){showToast('クリップがありません');return;}
+  if(!window.MediaRecorder){showToast('このブラウザはエクスポートに対応していません','var(--red)');return;}
+
+  const dp=document.getElementById('dl-progress'),dm=document.getElementById('dl-msg'),df=document.getElementById('dl-fill');
+  dp.classList.add('open');dm.textContent='音声をレンダリング中...';df.style.width='0%';
+
+  try{
+    const totalDur=maxEnd()+0.1;
+    const FPS=30;
+    const W=1280,H=720; // export resolution
+
+    // ── 1. Render audio offline ─────────────────────
+    const ac=getACtx();const sr=ac.sampleRate;
+    const offCtx=new OfflineAudioContext(2,Math.ceil(totalDur*sr),sr);
+    const anySolo=tracks.some(t=>t.solo);
+    const masterGain=offCtx.createGain();masterGain.gain.value=0.85;masterGain.connect(offCtx.destination);
+
+    const audioCl=clips.filter(c=>c.type==='audio'&&c.buf);
+    for(const c of audioCl){
+      const t=tracks.find(tr=>tr.id===c.tid);
+      if(!t||t.muted||(anySolo&&!t.solo))continue;
+      const src=offCtx.createBufferSource();src.buffer=c.buf;
+      const rate=Math.max(0.05,Math.min(c.rate||1,4));
+      src.playbackRate.value=rate;src.detune.value=c.detune||0;
+      const gn=offCtx.createGain();gn.gain.value=(t.gain||1)*(c.clipGain||1);
+      if(c.buf.numberOfChannels===1){const mg=offCtx.createChannelMerger(2);src.connect(mg,0,0);src.connect(mg,0,1);mg.connect(gn);}
+      else src.connect(gn);
+      gn.connect(masterGain);src.start(c.start,c.trim,c.dur*rate);
+    }
+    df.style.width='20%';dm.textContent='音声ミックス中...';
+    const renderedAudio=await offCtx.startRendering();
+    df.style.width='35%';
+
+    // peak-normalize
+    let peak=0;
+    for(let ch=0;ch<renderedAudio.numberOfChannels;ch++){const d=renderedAudio.getChannelData(ch);for(let i=0;i<d.length;i++)peak=Math.max(peak,Math.abs(d[i]));}
+    const audioScale=peak>0.001?Math.min(1/peak,1):1;
+
+    // ── 2. Set up offscreen canvas ──────────────────
+    const expCanvas=document.createElement('canvas');
+    expCanvas.width=W;expCanvas.height=H;
+    const expCtx=expCanvas.getContext('2d');
+
+    // ── 3. MediaRecorder setup ──────────────────────
+    // Pick best supported video MIME type
+    const mimeTypes=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4'];
+    const mime=mimeTypes.find(m=>MediaRecorder.isTypeSupported(m))||'video/webm';
+    const ext=mime.startsWith('video/mp4')?'mp4':'webm';
+
+    // Connect rendered audio to a live AudioContext for MediaRecorder
+    const liveAC=new AudioContext({sampleRate:sr});
+    const audioSrc=liveAC.createBufferSource();
+    audioSrc.buffer=renderedAudio;
+
+    // Create MediaStream: canvas video track + audio destination track
+    const canvasStream=expCanvas.captureStream(FPS);
+    const audioDest=liveAC.createMediaStreamDestination();
+    audioSrc.connect(audioDest);
+    // Merge audio tracks into stream
+    const audioTracks=audioDest.stream.getAudioTracks();
+    audioTracks.forEach(t=>canvasStream.addTrack(t));
+
+    const chunks=[];
+    const recorder=new MediaRecorder(canvasStream,{mimeType:mime,videoBitsPerSecond:8_000_000});
+    recorder.ondataavailable=e=>{if(e.data.size>0)chunks.push(e.data);};
+
+    // ── 4. Frame-by-frame render loop ───────────────
+    dm.textContent='映像を書き出し中...';
+
+    await new Promise((resolve,reject)=>{
+      recorder.onerror=e=>reject(e.error||new Error('MediaRecorder error'));
+      recorder.onstop=resolve;
+      recorder.start();
+
+      // start audio playback in sync
+      audioSrc.start(liveAC.currentTime);
+
+      const totalFrames=Math.ceil(totalDur*FPS);
+      let frame=0;
+      const startWall=performance.now();
+
+      function drawFrame(){
+        if(frame>totalFrames){
+          recorder.stop();audioSrc.stop();
+          return;
+        }
+        const t=frame/FPS;
+
+        // progress bar
+        df.style.width=(35+frame/totalFrames*60)+'%';
+        dm.textContent=`映像レンダリング中… ${fmt(t)} / ${fmt(totalDur)}`;
+
+        // black background
+        expCtx.fillStyle='#000';expCtx.fillRect(0,0,W,H);
+
+        // draw visible video/image clips at time t (bottom track = back, top track = front)
+        const visTrackOrder=[...tracks].reverse();
+        for(const track of visTrackOrder){
+          if(track.hidden)continue;
+          if(track.type!=='video'&&track.type!=='image')continue;
+          const c=clips.find(cl=>cl.tid===track.id&&cl.start<=t&&cl.start+cl.dur>t);
+          if(!c)continue;
+          if(c.type==='image'&&c.imgEl){
+            const iw=c.imgEl.naturalWidth||W,ih=c.imgEl.naturalHeight||H;
+            const scale=Math.min(W/iw,H/ih);
+            const dw=iw*scale,dh=ih*scale;
+            expCtx.drawImage(c.imgEl,(W-dw)/2,(H-dh)/2,dw,dh);
+          } else if(c.type==='video'&&c.videoEl){
+            // We can't easily scrub video in realtime during export;
+            // use currentTime seek approach (may be slower on mobile)
+            const vOffset=(t-c.start)+c.trim;
+            if(Math.abs(c.videoEl.currentTime-vOffset)>1/FPS*2) c.videoEl.currentTime=vOffset;
+            try{
+              const vw=c.videoEl.videoWidth||W,vh=c.videoEl.videoHeight||H;
+              const scale=Math.min(W/vw,H/vh);
+              expCtx.drawImage(c.videoEl,(W-vw*scale)/2,(H-vh*scale)/2,vw*scale,vh*scale);
+            }catch(e){}
+          }
+        }
+
+        frame++;
+        // Schedule next frame aligned to wall clock (not rAF) so recorder stays in sync
+        const nextWall=startWall+frame*(1000/FPS);
+        const now=performance.now();
+        const delay=Math.max(0,nextWall-now);
+        setTimeout(drawFrame,delay);
+      }
+      drawFrame();
+    });
+
+    df.style.width='98%';dm.textContent='ファイルを書き出し中...';
+    await liveAC.close().catch(()=>{});
+
+    const blob=new Blob(chunks,{type:mime});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');a.href=url;a.download=`clipdit_export.${ext}`;a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),15000);
+    df.style.width='100%';
+    setTimeout(()=>dp.classList.remove('open'),900);
+    showToast(`✓ 動画をダウンロードしました (.${ext})`,'var(--green)');
+
+  }catch(err){
+    dp.classList.remove('open');
+    console.error('Export error:',err);
+    alert('エクスポート失敗:\n'+err.message+'\n\nヒント: Chrome または Edge をお試しください');
+  }
+};
+
+// WAV helper (still used by save/load)
+function audioBufferToWav(buffer,scale=1){
+  const nc=buffer.numberOfChannels,sr=buffer.sampleRate,len=buffer.length;
+  const ab=new ArrayBuffer(len*nc*2+44);const v=new DataView(ab);
+  const ws=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));};
+  ws(0,'RIFF');v.setUint32(4,ab.byteLength-8,true);ws(8,'WAVE');
+  ws(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);
+  v.setUint16(22,nc,true);v.setUint32(24,sr,true);v.setUint32(28,sr*nc*2,true);
+  v.setUint16(32,nc*2,true);v.setUint16(34,16,true);
+  ws(36,'data');v.setUint32(40,len*nc*2,true);
+  let off=44;
+  for(let i=0;i<len;i++)for(let ch=0;ch<nc;ch++){
+    const s=Math.max(-1,Math.min(1,buffer.getChannelData(ch)[i]*scale));
+    v.setInt16(off,s<0?s*0x8000:s*0x7FFF,true);off+=2;
+  }
+  return ab;
+}
+
+// ━━━ SAVE / LOAD ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const IDB_NAME='clipdit',IDB_STORE='media',LS_KEY='clipdit_project';
+function openIDB(){return new Promise((res,rej)=>{const r=indexedDB.open(IDB_NAME,1);r.onupgradeneeded=e=>e.target.result.createObjectStore(IDB_STORE);r.onsuccess=e=>res(e.target.result);r.onerror=e=>rej(e.target.error);});}
+function idbPut(db,k,v){return new Promise((res,rej)=>{const tx=db.transaction(IDB_STORE,'readwrite');tx.objectStore(IDB_STORE).put(v,k);tx.oncomplete=res;tx.onerror=e=>rej(e.target.error);});}
+function idbGet(db,k){return new Promise((res,rej)=>{const tx=db.transaction(IDB_STORE,'readonly');const r=tx.objectStore(IDB_STORE).get(k);r.onsuccess=()=>res(r.result);r.onerror=e=>rej(e.target.error);});}
+function idbKeys(db){return new Promise((res,rej)=>{const tx=db.transaction(IDB_STORE,'readonly');const r=tx.objectStore(IDB_STORE).getAllKeys();r.onsuccess=()=>res(r.result);r.onerror=e=>rej(e.target.error);});}
+function idbClear(db){return new Promise((res,rej)=>{const tx=db.transaction(IDB_STORE,'readwrite');tx.objectStore(IDB_STORE).clear();tx.oncomplete=res;tx.onerror=e=>rej(e.target.error);});}
+
+document.getElementById('btn-save').onclick=async()=>{
+  if(!clips.length&&!tracks.length){showToast('保存するデータがありません');return;}
+  showToast('💾 保存中...');
+  try{
+    const db=await openIDB();await idbClear(db);
+    const mediaMap=new Map();let mi=0;
+    for(const c of clips){
+      if(c.type==='audio'&&c.buf&&!mediaMap.has(c.buf)){
+        const bid='a'+(mi++);mediaMap.set(c.buf,bid);
+        await idbPut(db,bid,audioBufferToWav(c.buf));
+      }
+      if(c.type==='video'&&c.videoEl&&!mediaMap.has(c.videoEl)){
+        const bid='v'+(mi++);mediaMap.set(c.videoEl,bid);
+        // store blob URL content as ArrayBuffer
+        try{const r=await fetch(c.videoEl.src);const ab=await r.arrayBuffer();await idbPut(db,bid,ab);}catch(e){}
+      }
+      if(c.type==='image'&&c.imgSrc&&!mediaMap.has(c.imgSrc)){
+        const bid='i'+(mi++);mediaMap.set(c.imgSrc,bid);
+        try{const r=await fetch(c.imgSrc);const ab=await r.arrayBuffer();await idbPut(db,bid,ab);}catch(e){}
+      }
+    }
+    const proj={version:3,zoom,
+      tracks:tracks.map(t=>({id:t.id,name:t.name,type:t.type,muted:t.muted,solo:t.solo,gain:t.gain,hidden:t.hidden})),
+      clips:clips.map(c=>({id:c.id,type:c.type,tid:c.tid,start:c.start,dur:c.dur,fullDur:c.fullDur,
+        name:c.name,col:c.col,trim:c.trim,clipGain:c.clipGain||1,rate:c.rate||1,detune:c.detune||0,
+        mediaId:c.type==='audio'?mediaMap.get(c.buf):c.type==='video'?mediaMap.get(c.videoEl):mediaMap.get(c.imgSrc)||null,
+        thumbSrc:c.thumbSrc||'',imgSrc:c.imgSrc||''}))};
+    localStorage.setItem(LS_KEY,JSON.stringify(proj));
+    showToast('✓ 保存しました','var(--green)');
+  }catch(err){showToast('保存失敗: '+err.message,'var(--red)');console.error(err);}
+};
+
+document.getElementById('btn-load').onclick=async()=>{
+  const raw=localStorage.getItem(LS_KEY);if(!raw){showToast('保存データがありません');return;}
+  showToast('📂 読み込み中...');
+  try{
+    const proj=JSON.parse(raw);const ac=getACtx();const db=await openIDB();
+    const cache=new Map();
+    for(const k of await idbKeys(db)){
+      const data=await idbGet(db,k);if(!data)continue;
+      if(k.startsWith('a')){try{cache.set(k,await ac.decodeAudioData(data.slice(0)));}catch(e){}}
+      else{const blob=new Blob([data]);cache.set(k,URL.createObjectURL(blob));}
+    }
+    stopPlay();inner.querySelectorAll('.lane').forEach(el=>el.remove());
+    headersScroll.innerHTML='';tracks=[];clips=[];selClip=null;colorIdx=0;hint.style.display='flex';
+    proj.tracks.forEach(t=>tracks.push({id:t.id,name:t.name,type:t.type||'audio',muted:!!t.muted,solo:!!t.solo,gain:t.gain||1,hidden:!!t.hidden}));
+    rebuildHeaders();rebuildLanes();
+    let miss=false;
+    for(const cd of proj.clips){
+      const c={id:cd.id,type:cd.type||'audio',tid:cd.tid,start:cd.start,dur:cd.dur,fullDur:cd.fullDur,
+        name:cd.name,col:cd.col,trim:cd.trim,gainNode:null,
+        clipGain:cd.clipGain||1,rate:cd.rate||1,detune:cd.detune||0};
+      if(cd.type==='audio'){c.buf=cd.mediaId?cache.get(cd.mediaId):null;if(!c.buf)miss=true;}
+      else if(cd.type==='video'){
+        const url=cd.mediaId?cache.get(cd.mediaId):null;
+        if(url){const v=document.createElement('video');v.src=url;v.preload='metadata';await new Promise(r=>{v.onloadedmetadata=r;v.onerror=r;});c.videoEl=v;}else{c.videoEl=null;miss=true;}
+        c.thumbSrc=cd.thumbSrc||'';
+      }
+      else if(cd.type==='image'){
+        const url=cd.mediaId?cache.get(cd.mediaId):cd.imgSrc||'';
+        c.imgSrc=url;if(url){const img=new Image();img.src=url;await new Promise(r=>{img.onload=r;img.onerror=r;});c.imgEl=img;}else{c.imgEl=null;miss=true;}
+      }
+      clips.push(c);
+    }
+    clips.forEach(c=>renderClip(c));if(clips.length)hint.style.display='none';
+    if(proj.zoom){zoom=proj.zoom;document.getElementById('zoom-slider').value=zoom;}
+    drawRuler();renderPreviewAt(0);
+    showToast(miss?'⚠ 一部の映像・音声が復元できませんでした':'✓ 読み込みました',miss?'var(--amber)':'var(--green)');
+  }catch(err){showToast('読み込み失敗: '+err.message,'var(--red)');console.error(err);}
+};
+
+window.addEventListener('load',()=>{if(localStorage.getItem(LS_KEY))showToast('💾 保存データあり — フォルダアイコンで復元');});
+
+// ━━━ INIT ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+drawRuler();
+</script>
+</body>
+</html>
